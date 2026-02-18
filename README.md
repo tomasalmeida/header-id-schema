@@ -109,7 +109,7 @@ docker run --rm confluentinc/cp-kafka:8.1.1 \
 The producer will reject the message because `sport` expects a `string`, not a number. Schema validation happens client-side before the message is sent.
 
 ```bash
-echo '{"country": "brazil", "sport": 123}' | docker run -i --rm confluentinc/cp-schema-registry:8.1.1 \
+echo '{"country": "brazil", "sport": ""}' | docker run -i --rm confluentinc/cp-schema-registry:8.1.1 \
   kafka-json-schema-console-producer \
   --bootstrap-server "$BOOTSTRAP_SERVER" \
   --topic events-header-id \
@@ -130,7 +130,7 @@ echo '{"country": "brazil", "sport": 123}' | docker run -i --rm confluentinc/cp-
 Without schema enforcement, the producer accepts any payload, including invalid data.
 
 ```bash
-echo '{"country": "brazil", "sport": 123}' | docker run -i --rm confluentinc/cp-kafka:8.1.1 \
+echo '{"country": "brazil", "sport": ""}' | docker run -i --rm confluentinc/cp-kafka:8.1.1 \
   kafka-console-producer \
   --bootstrap-server "$BOOTSTRAP_SERVER" \
   --topic events-header-id \

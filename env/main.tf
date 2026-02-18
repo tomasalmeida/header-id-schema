@@ -13,6 +13,10 @@ provider "confluent" {
 
 resource "confluent_environment" "env_demo" {
   display_name = "${var.use_prefix}-sr-header-env"
+
+    stream_governance {
+    package = "ADVANCED"
+  }
 }
 
 resource "confluent_kafka_cluster" "cluster_kafka_demo" {
@@ -106,5 +110,32 @@ resource "confluent_kafka_topic" "topic_events_header_id" {
   credentials {
     key    = confluent_api_key.api_key_sa_demo.id
     secret = confluent_api_key.api_key_sa_demo.secret
+  }
+}
+
+resource "confluent_schema" "events_header_id_value" {
+  schema_registry_cluster {
+    id = data.confluent_schema_registry_cluster.sr_cluster.id
+  }
+
+  rest_endpoint = data.confluent_schema_registry_cluster.sr_cluster.rest_endpoint
+
+  subject_name = "events-header-id-value"
+  format       = "JSON"
+  schema       = file("${path.module}/../schema.json")
+
+  ruleset {
+    domain_rules {
+      name = "sport_default_value"
+      kind = "TRANSFORM"
+      mode = "WRITEREAD"
+      type = "CEL_FIELD"
+      expr = "name == \"sport\" && size(value) == 0 ? \"n/a\" : value"
+    }
+  }
+
+  credentials {
+    key    = confluent_api_key.api_key_sa_sr_demo.id
+    secret = confluent_api_key.api_key_sa_sr_demo.secret
   }
 }
