@@ -52,7 +52,35 @@ This sets the following environment variables:
 | `BOOTSTRAP_SERVER` | Kafka bootstrap server |
 | `SR_URL` | Schema Registry URL |
 
-### 3. Produce Messages (Header-based Schema ID)
+## Case Greenfield: from schemaless to Schemas
+
+### 0. Produc & consumes Messages with no header
+
+Without schema enforcement, the producer accepts any payload, including invalid data.
+
+```bash
+echo '{"country": "australia", "sport": "rugby"}' | docker run -i --rm confluentinc/cp-kafka:8.1.1 \
+  kafka-console-producer \
+  --bootstrap-server "$BOOTSTRAP_SERVER" \
+  --topic events-header-id \
+  --producer-property security.protocol=SASL_SSL \
+  --producer-property sasl.mechanism=PLAIN \
+  --producer-property "sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username='$KAFKA_API_KEY' password='$KAFKA_API_SECRET';"
+```
+
+```bash
+docker run --rm confluentinc/cp-kafka:8.1.1 \
+  kafka-console-consumer \
+  --bootstrap-server "$BOOTSTRAP_SERVER" \
+  --topic events-header-id \
+  --from-beginning \
+  --group "tomas-group" \
+  --consumer-property security.protocol=SASL_SSL \
+  --consumer-property sasl.mechanism=PLAIN \
+  --consumer-property "sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username='$KAFKA_API_KEY' password='$KAFKA_API_SECRET';"
+```
+
+### 1. Produce Messages (Header-based Schema ID)
 
 ```bash
 echo '{"country": "brazil", "sport": "football"}
@@ -71,15 +99,14 @@ echo '{"country": "brazil", "sport": "football"}
   --property value.schema.id.serializer=io.confluent.kafka.serializers.schema.id.HeaderSchemaIdSerializer
 ```
 
-### 4. Consume Messages (Header-based Schema ID)
+### 2. Consume Messages (Header-based Schema ID)
 
 ```bash
 docker run --rm confluentinc/cp-schema-registry:8.1.1 \
   kafka-json-schema-console-consumer \
   --bootstrap-server "$BOOTSTRAP_SERVER" \
   --topic events-header-id \
-  --from-beginning \
-  --max-messages 3 \
+  --group "tomas-group" \
   --consumer-property security.protocol=SASL_SSL \
   --consumer-property sasl.mechanism=PLAIN \
   --consumer-property "sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username='$KAFKA_API_KEY' password='$KAFKA_API_SECRET';" \
@@ -90,7 +117,7 @@ docker run --rm confluentinc/cp-schema-registry:8.1.1 \
   --property value.schema.id.source=header
 ```
 
-### 5. Consume Messages (Without Schema Registry)
+### 3. Consume Messages (Without Schema Registry)
 
 ```bash
 docker run --rm confluentinc/cp-kafka:8.1.1 \
@@ -98,13 +125,13 @@ docker run --rm confluentinc/cp-kafka:8.1.1 \
   --bootstrap-server "$BOOTSTRAP_SERVER" \
   --topic events-header-id \
   --from-beginning \
-  --max-messages 3 \
+  --group "tomas-group2" \
   --consumer-property security.protocol=SASL_SSL \
   --consumer-property sasl.mechanism=PLAIN \
   --consumer-property "sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username='$KAFKA_API_KEY' password='$KAFKA_API_SECRET';"
 ```
 
-### 6. Produce a Bad Event (With Schema — Rejected)
+### 4. Produce a Bad Event (With Schema — rules to the rescue!!!)
 
 The producer will reject the message because `sport` expects a `string`, not a number. Schema validation happens client-side before the message is sent.
 
@@ -125,7 +152,7 @@ echo '{"country": "brazil", "sport": ""}' | docker run -i --rm confluentinc/cp-s
 
 > **Expected:** `SerializationException` — the message does not conform to the schema and will **not** be produced.
 
-### 7. Produce a Bad Event (Without Schema — Accepted)
+### 5. Produce a Bad Event (Without Schema — Accepted) - DO NOT DO IT!
 
 Without schema enforcement, the producer accepts any payload, including invalid data.
 
@@ -141,7 +168,7 @@ echo '{"country": "brazil", "sport": ""}' | docker run -i --rm confluentinc/cp-k
 
 > **Expected:** The message is produced successfully — no schema validation occurs.
 
-### 8. Consume Again (With Schema)
+### 6. Consume Again (With Schema)
 
 After the bad event from step 7, consuming with schema deserialization will fail on the malformed message.
 
@@ -150,7 +177,7 @@ docker run --rm confluentinc/cp-schema-registry:8.1.1 \
   kafka-json-schema-console-consumer \
   --bootstrap-server "$BOOTSTRAP_SERVER" \
   --topic events-header-id \
-  --from-beginning \
+  --group "tomas-group" \
   --consumer-property security.protocol=SASL_SSL \
   --consumer-property sasl.mechanism=PLAIN \
   --consumer-property "sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username='$KAFKA_API_KEY' password='$KAFKA_API_SECRET';" \
@@ -158,7 +185,8 @@ docker run --rm confluentinc/cp-schema-registry:8.1.1 \
   --property basic.auth.credentials.source=USER_INFO \
   --property "schema.registry.basic.auth.user.info=$SR_API_KEY:$SR_API_SECRET" \
   --property print.schema.ids=true \
-  --property value.schema.id.source=header
+  --property composite.old.deserializer="org.apache.kafka.common.serialization.StringDeserializer" \
+  --property composite.confluent.deserializer="io.confluent.kafka.serializers.json.KafkaJsonSchemaDeserializer"
 ```
 
 > **Expected:** Valid messages are deserialized correctly. The bad event (produced without schema in step 7) will cause a deserialization error since it has no schema ID header.
@@ -170,7 +198,7 @@ docker run --rm confluentinc/cp-kafka:8.1.1 \
   kafka-console-consumer \
   --bootstrap-server "$BOOTSTRAP_SERVER" \
   --topic events-header-id \
-  --from-beginning \
+  --group "tomas-group2" \
   --consumer-property security.protocol=SASL_SSL \
   --consumer-property sasl.mechanism=PLAIN \
   --consumer-property "sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username='$KAFKA_API_KEY' password='$KAFKA_API_SECRET';" \
