@@ -14,3 +14,8 @@ variable "use_prefix" {
   description = "choose a prefix to all your resources"
   type        = string
 }
+
+variable "use_dedicated" {
+  type    = bool
+  default = false
+}

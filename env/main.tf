@@ -20,15 +20,28 @@ resource "confluent_environment" "env_demo" {
 }
 
 resource "confluent_kafka_cluster" "cluster_kafka_demo" {
-  standard {
-  }
+  display_name = "${var.use_prefix}-sr-header-cluster"
+  availability = "SINGLE_ZONE"
+  cloud        = "AWS"
+  region       = "us-east-1"
+
   environment {
     id = confluent_environment.env_demo.id
   }
-  region       = "us-east-1"
-  display_name = "${var.use_prefix}-sr-header-cluster"
-  cloud        = "AWS"
-  availability = "SINGLE_ZONE"
+
+  // Standard when use_dedicated = false
+  dynamic "standard" {
+    for_each = var.use_dedicated ? [] : [1]
+    content {}
+  }
+
+  // Dedicated when use_dedicated = true
+  dynamic "dedicated" {
+    for_each = var.use_dedicated ? [1] : []
+    content {
+      cku = 1
+    }
+  }
 }
 
 data "confluent_schema_registry_cluster" "sr_cluster" {
@@ -112,6 +125,26 @@ resource "confluent_kafka_topic" "topic_events_header_id" {
     secret = confluent_api_key.api_key_sa_demo.secret
   }
 }
+
+resource "local_file" "client_properties" {
+  filename = "${path.module}/../client.properties"
+  content  = <<-EOT
+bootstrap.servers=${replace(confluent_kafka_cluster.cluster_kafka_demo.bootstrap_endpoint, "SASL_SSL://", "")}
+security.protocol=SASL_SSL
+sasl.mechanism=PLAIN
+sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username='${confluent_api_key.api_key_sa_demo.id}' password='${confluent_api_key.api_key_sa_demo.secret}';
+schema.registry.url=${data.confluent_schema_registry_cluster.sr_cluster.rest_endpoint}
+schema.registry.basic.auth.credentials.source=USER_INFO
+schema.registry.basic.auth.user.info=${confluent_api_key.api_key_sa_sr_demo.id}:${confluent_api_key.api_key_sa_sr_demo.secret}
+EOT
+
+  provisioner "local-exec" {
+    command = "rm -f ${path.module}/../client.properties"
+    when    = destroy
+  }
+}
+
+
 
 resource "confluent_schema" "events_header_id_value" {
   schema_registry_cluster {
