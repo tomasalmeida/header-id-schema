@@ -25,10 +25,11 @@ Create a `terraform.tfvars` file in the `env` directory with your Confluent Clou
 cat > env/terraform.tfvars <<EOF
 confluent_cloud_api_key    = "your-api-key"
 confluent_cloud_api_secret = "your-api-secret"
+use_prefix = "your-prefix"
 EOF
 ```
 
-If you want to use a dedicated cluster to test the broker side validation protection, a dedicated cluster should be created
+If you want to the broker side validation protection, a dedicated cluster should be created. Creating a dedicated cluster takes more time, be aware.
 
 ```bash
 cat >> env/terraform.tfvars <<EOF
