@@ -200,11 +200,9 @@ echo '{"country": "belize", "sport": ""}' | docker run -i --rm \
   --producer.config /tmp/client.properties
 ```
 
-> **Expected:** The message is produced successfully — no schema validation occurs.
+> **Expected:** the message is not produced as the broker validates the schema
 
 ### 6. Consume Again (With Schema)
-
-After the bad event from step 7, consuming with schema deserialization will fail on the malformed message.
 
 ```bash
 docker run --rm \
@@ -237,7 +235,62 @@ docker run --rm \
   --property print.headers=true
 ```
 
-> **Expected:** All messages are displayed as raw text, including the bad event — no schema validation on the consumer side.
+> **Expected:** All messages are displayed as raw text, no schema validation on the consumer side.
+
+### 10. Produce Messages (Normal usage with `id` in payload)
+
+Produce messages with `id` as part of the payload (normal usage).
+
+```bash
+echo '{"country": "spain", "sport": "tennis"}
+{"country": "japan", "sport": "baseball"}' | docker run -i --rm \
+  -v "$(pwd)/client.properties:/tmp/client.properties:ro" \
+  confluentinc/cp-schema-registry:8.1.1 \
+  kafka-json-schema-console-producer \
+  --bootstrap-server "$BOOTSTRAP_SERVER" \
+  --topic events-header-id \
+  --producer.config /tmp/client.properties \
+  --property "value.schema=$(cat schema.json)" \
+  --property schema.registry.url="$SR_URL" \
+  --property basic.auth.credentials.source=USER_INFO \
+  --property "schema.registry.basic.auth.user.info=$SR_API_KEY:$SR_API_SECRET"
+```
+
+### 11. Consume Messages (DualSchemaIdDeserializer with a new group)
+
+For this step, use `DualSchemaIdDeserializer` and a new consumer group so offsets are isolated from previous steps.
+
+Set the group offset to skip the first element (offset `0`) before consuming:
+
+```bash
+docker run --rm \
+  -v "$(pwd)/client.properties:/tmp/client.properties:ro" \
+  confluentinc/cp-kafka:8.1.1 \
+  kafka-consumer-groups \
+  --bootstrap-server "$BOOTSTRAP_SERVER" \
+  --command-config /tmp/client.properties \
+  --group "tomas-group-dual" \
+  --topic "events-header-id" \
+  --reset-offsets \
+  --to-offset 1 \
+  --execute
+```
+
+```bash
+docker run --rm \
+  -v "$(pwd)/client.properties:/tmp/client.properties:ro" \
+  confluentinc/cp-schema-registry:8.1.1 \
+  kafka-json-schema-console-consumer \
+  --bootstrap-server "$BOOTSTRAP_SERVER" \
+  --topic events-header-id \
+  --group "tomas-group-dual" \
+  --consumer.config /tmp/client.properties \
+  --property schema.registry.url="$SR_URL" \
+  --property basic.auth.credentials.source=USER_INFO \
+  --property "schema.registry.basic.auth.user.info=$SR_API_KEY:$SR_API_SECRET" \
+  --property print.schema.ids=true \
+  --property value.schema.id.deserializer=io.confluent.kafka.serializers.schema.id.DualSchemaIdDeserializer
+```
 
 ## Cleanup
 
